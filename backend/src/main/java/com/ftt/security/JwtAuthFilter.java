@@ -17,7 +17,7 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
-    private final JwtUtil jwtUtil; // create JwtUtil if you don’t have it yet
+    private final JwtUtil jwtUtil;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -28,12 +28,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             try {
                 var claims = jwtUtil.parse(token).getBody();
                 var userId = claims.getSubject();
+
+                // Explicitly setting the principal as the userId for our controllers
                 var authToken = new UsernamePasswordAuthenticationToken(userId, null, List.of());
                 authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authToken);
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+                // In a production fintech app, you might want to log this for audit
+            }
         }
         chain.doFilter(request, response);
     }
-
 }

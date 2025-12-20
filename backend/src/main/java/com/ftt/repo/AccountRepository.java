@@ -9,5 +9,6 @@ import java.util.UUID;
 
 public interface AccountRepository extends JpaRepository<Account, UUID> {
     Optional<Account> findByIdAndUserId(UUID id, UUID userId);
-    List<Account> findByUserId(UUID userId); // <— add this
+
+    List<Account> findByUserId(UUID userId);
 }

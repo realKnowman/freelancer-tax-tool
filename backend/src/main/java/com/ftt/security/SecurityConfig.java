@@ -21,7 +21,7 @@ public class SecurityConfig extends VaadinWebSecurity {
     public UserDetailsService userDetailsService() {
         return username -> users.findByEmail(username.trim().toLowerCase())
                 .map(u -> org.springframework.security.core.userdetails.User
-                        .withUsername(u.getEmail())
+                        .withUsername(u.getId().toString()) // Use UUID string as principal name
                         .password(u.getPasswordHash())
                         .roles(u.getRole() == null ? "USER" : u.getRole())
                         .build())
@@ -35,8 +35,7 @@ public class SecurityConfig extends VaadinWebSecurity {
 
     @Override
     protected void configure(HttpSecurity http) throws Exception {
-
-        // --- Relax CSP so Vaadin scripts can run ---
+        // --- Enhanced CSP for Reports and PDF Previews ---
         http.headers(headers -> headers
                 .contentSecurityPolicy(csp -> csp.policyDirectives(
                         "default-src 'self'; " +
@@ -46,32 +45,22 @@ public class SecurityConfig extends VaadinWebSecurity {
                                 "font-src 'self' data:; " +
                                 "connect-src 'self'; " +
                                 "frame-ancestors 'self'; " +
+                                "object-src 'self'; " + // Allow PDF objects
                                 "base-uri 'self';"))
                 .frameOptions(frame -> frame.sameOrigin())
         );
 
-        // --- Whitelist ALL static and Vaadin resources ---
+        // --- Endpoint Whitelisting ---
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers(
-                        "/VAADIN/**",
-                        "/frontend/**",
-                        "/webjars/**",
-                        "/images/**",
-                        "/icons/**",
-                        "/manifest.webmanifest",
-                        "/sw.js",
-                        "/offline.html",
-                        "/favicon.ico",
-                        "/signup",
-                        "/auth/**",
-                        "/error"
+                        "/VAADIN/**", "/frontend/**", "/webjars/**",
+                        "/signup", "/auth/**", "/error", "/favicon.ico"
                 ).permitAll()
+                .requestMatchers("/tax/**").authenticated() // Secure 2025 tax logic
+                .requestMatchers("/reports/**").authenticated() // Secure report generation
         );
 
-        // --- Configure Vaadin login view ---
         setLoginView(http, LoginView.class);
-
-        // --- Let Vaadin secure everything else ---
         super.configure(http);
     }
 }

@@ -25,9 +25,10 @@ public class CategoryController {
     @Data
     public static class CreateReq {
         public UUID accountId;
-        @NotBlank public String type; // INCOME or EXPENSE
+        @NotBlank public String type;
         @NotBlank public String name;
-        public BigDecimal vatRate;
+        // Updated for 2025 standard rate
+        public BigDecimal vatRate = new BigDecimal("25.50");
     }
 
     @GetMapping
@@ -43,13 +44,14 @@ public class CategoryController {
         UUID userId = UUID.fromString(principal.getName());
         Account acc = accounts.findByIdAndUserId(req.accountId, userId)
                 .orElseThrow(() -> new RuntimeException("Account not found"));
+
         Category c = new Category();
         c.setAccount(acc);
         c.setType(req.type);
         c.setName(req.name);
-        if (req.vatRate != null) c.setVatRate(req.vatRate);
+        c.setVatRate(req.vatRate != null ? req.vatRate : new BigDecimal("25.50"));
+
         categories.save(c);
         return ResponseEntity.ok(Map.of("id", c.getId()));
     }
-
 }

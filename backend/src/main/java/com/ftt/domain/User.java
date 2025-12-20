@@ -28,4 +28,7 @@ public class User {
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(nullable = false)
+    private String subscriptionStatus = "FREE"; // FREE or PRO
 }

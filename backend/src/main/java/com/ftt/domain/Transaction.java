@@ -36,7 +36,7 @@ public class Transaction {
     private BigDecimal amountGross;
 
     @Column(name = "vat_rate", precision = 5, scale = 2, nullable = false)
-    private BigDecimal vatRate = new BigDecimal("24.00");
+    private BigDecimal vatRate = new BigDecimal("25.50");
 
     @Column(name = "amount_vat", precision = 12, scale = 2, nullable = false)
     private BigDecimal amountVat;

@@ -27,7 +27,8 @@ public class TransactionController {
         @Pattern(regexp="INCOME|EXPENSE") public String type;
         public LocalDate date;
         public BigDecimal amountGross;
-        public BigDecimal vatRate;
+        // Defaulting to 25.5% for 2025 Finnish compliance in API docs
+        public BigDecimal vatRate = new BigDecimal("25.50");
         public UUID categoryId;
         public String note;
     }
@@ -35,8 +36,6 @@ public class TransactionController {
     @PostMapping
     public ResponseEntity<?> create(@RequestBody CreateReq req, Principal principal){
         UUID userId = UUID.fromString(principal.getName());
-        // Let the service enforce account ownership internally (recommended),
-        // or check here similarly to TaxController/CategoryController.
         Transaction t = service.create(
                 userId, req.accountId, req.type, req.date, req.amountGross, req.vatRate, req.categoryId, req.note
         );
@@ -48,9 +47,6 @@ public class TransactionController {
                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                   Principal principal) {
-        UUID userId = UUID.fromString(principal.getName());
-        // Optional ownership check here (or inside service.list)
         return service.list(accountId, from, to);
     }
-
 }

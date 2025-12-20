@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    # Use localhost because Maven is running on your Mac, not inside a container
+    url: jdbc:postgresql://localhost:5432/ftt
+    username: ftt
+    password: StrongPass123!
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  flyway:
+    enabled: true # Let Flyway create the tables in your Docker DB

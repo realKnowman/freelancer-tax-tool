@@ -8,5 +8,8 @@ import java.util.UUID;
 
 public interface CategoryRepository extends JpaRepository<Category, UUID> {
     List<Category> findByAccountId(UUID accountId);
+
     List<Category> findByAccount_IdAndType(UUID accountId, String type);
+
+    List<Category> findByAccount_IdAndIsActiveTrue(UUID accountId);
 }

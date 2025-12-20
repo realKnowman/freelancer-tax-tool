@@ -29,7 +29,7 @@ public class Category {
     private String name;
 
     @Column(name = "vat_rate", precision = 5, scale = 2)
-    private BigDecimal vatRate = new BigDecimal("24.00");
+    private BigDecimal vatRate = new BigDecimal("25.50");
 
     @Column(name = "is_active")
     private Boolean isActive = true;

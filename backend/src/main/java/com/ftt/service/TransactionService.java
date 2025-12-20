@@ -25,8 +25,12 @@ public class TransactionService {
         Account acc = accountRepo.findByIdAndUserId(accountId, userId)
                 .orElseThrow(() -> new RuntimeException("Account not found"));
 
-        BigDecimal rate = Optional.ofNullable(vatRate).orElse(new BigDecimal("24.00"));
-        BigDecimal vat = amountGross.multiply(rate).divide(new BigDecimal("100.00"), 2, RoundingMode.HALF_UP);
+        // Use 2025 Standard Rate as default (25.5%)
+        BigDecimal rate = Optional.ofNullable(vatRate).orElse(new BigDecimal("25.50"));
+
+        // Correct VAT Extraction formula for Finnish receipts: Gross * (rate / (100 + rate))
+        BigDecimal divisor = new BigDecimal("100.00").add(rate);
+        BigDecimal vat = amountGross.multiply(rate).divide(divisor, 2, RoundingMode.HALF_UP);
         BigDecimal net = amountGross.subtract(vat);
 
         Transaction tx = new Transaction();
