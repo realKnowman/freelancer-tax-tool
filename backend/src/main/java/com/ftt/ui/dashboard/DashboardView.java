@@ -1,22 +1,21 @@
 package com.ftt.ui.dashboard;
 
 import com.ftt.domain.Account;
-import com.ftt.domain.Transaction;
-import com.ftt.repo.TransactionRepository;
 import com.ftt.service.AccountService;
+import com.ftt.tax.TaxEstimate;
+import com.ftt.tax.TaxService;
 import com.ftt.ui.MainLayout;
-import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.combobox.ComboBox;
-import com.vaadin.flow.component.html.H2;
-import com.vaadin.flow.component.html.H3;
-import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.html.*;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.progressbar.ProgressBar;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.spring.security.AuthenticationContext;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import jakarta.annotation.security.PermitAll;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.math.BigDecimal;
@@ -24,164 +23,113 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-@PageTitle("Dashboard | Freelancer Tax Tool")
+@PageTitle("Dashboard | 2025 Tax Tool")
 @Route(value = "", layout = MainLayout.class)
 @PermitAll
 public class DashboardView extends VerticalLayout {
 
-    private final TransactionRepository transactions;
+    private final TaxService taxService;
     private final AccountService accountService;
     private final AuthenticationContext authContext;
-    
-    private final ComboBox<Account> accountSelector = new ComboBox<>("Select Account");
-    private final VerticalLayout summaryLayout = new VerticalLayout();
-    
-    public DashboardView(TransactionRepository transactions, AccountService accountService, AuthenticationContext authContext) {
-        this.transactions = transactions;
+
+    private final ComboBox<Account> accountSelector = new ComboBox<>("Active Business");
+    private final VerticalLayout contentArea = new VerticalLayout();
+
+    public DashboardView(TaxService taxService, AccountService accountService, AuthenticationContext authContext) {
+        this.taxService = taxService;
         this.accountService = accountService;
         this.authContext = authContext;
-        
+
+        addClassNames(LumoUtility.Padding.LARGE, LumoUtility.Background.CONTRAST_5);
         setSizeFull();
-        setPadding(true);
-        setSpacing(true);
-        
-        createHeader();
-        createAccountSelector();
-        createSummarySection();
-        
+
+        setupHeader();
+        add(contentArea);
+        contentArea.setPadding(false);
         loadUserAccounts();
     }
 
-    private void createHeader() {
-        H2 title = new H2("Dashboard");
-        add(title);
+    private void setupHeader() {
+        HorizontalLayout header = new HorizontalLayout();
+        header.setWidthFull();
+        header.setAlignItems(FlexComponent.Alignment.BASELINE);
+
+        H2 title = new H2("Overview");
+        title.addClassNames(LumoUtility.Margin.Right.AUTO, LumoUtility.TextColor.PRIMARY);
+
+        accountSelector.setItemLabelGenerator(Account::getBusinessName);
+        accountSelector.addValueChangeListener(e -> refreshDashboard());
+
+        header.add(title, accountSelector);
+        add(header);
     }
 
-    private void createAccountSelector() {
-        accountSelector.setItemLabelGenerator(account ->
-                account.getBusinessName() != null
-                        ? account.getBusinessName()
-                        : "Account " + account.getId().toString().substring(0, 8));
-        accountSelector.addValueChangeListener(e -> refreshData());
-        accountSelector.setWidthFull();
+    private void refreshDashboard() {
+        contentArea.removeAll();
+        Account selected = accountSelector.getValue();
+        if (selected == null) return;
 
-        Button createAccountBtn = new Button("+ Create Account", e -> createAccount());
+        LocalDate now = LocalDate.now();
+        TaxEstimate monthly = taxService.estimate(selected.getId(), now.withDayOfMonth(1), now);
+        BigDecimal yearlyTurnover = taxService.getYearlyTurnover(selected.getId(), now.getYear());
 
-        HorizontalLayout accountSection = new HorizontalLayout(accountSelector, createAccountBtn);
-        accountSection.setWidthFull();
-        accountSection.expand(accountSelector);
+        // 1. VAT Threshold Progress
+        contentArea.add(createThresholdCard(yearlyTurnover));
 
-        add(accountSection);
+        // 2. Statistics Row
+        HorizontalLayout row = new HorizontalLayout();
+        row.setWidthFull();
+        row.add(
+                createStatCard("Monthly Income", "€" + monthly.incomeNet(), "primary"),
+                createStatCard("VAT to Pay (Field 308)", "€" + monthly.vatDue(), "error"),
+                createStatCard("Estimated Tax", "€" + monthly.estIncomeTax(), "warning")
+        );
+        contentArea.add(row);
     }
 
-    private void createSummarySection() {
-        summaryLayout.setPadding(false);
-        add(summaryLayout);
+    private VerticalLayout createThresholdCard(BigDecimal turnover) {
+        VerticalLayout card = new VerticalLayout();
+        card.addClassNames(LumoUtility.Background.BASE, LumoUtility.BorderRadius.LARGE, LumoUtility.Padding.MEDIUM, LumoUtility.BoxShadow.SMALL);
+
+        double threshold = 20000.0;
+        double percentage = Math.min(turnover.doubleValue() / threshold, 1.0);
+
+        Span label = new Span("2025 VAT Registration Progress (€20,000 Threshold)");
+        label.addClassNames(LumoUtility.FontWeight.BOLD, LumoUtility.FontSize.SMALL);
+
+        ProgressBar pb = new ProgressBar();
+        pb.setValue(percentage);
+
+        Span status = new Span(String.format("Current: €%.2f (%.1f%%)", turnover.doubleValue(), percentage * 100));
+        status.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY);
+
+        card.add(label, pb, status);
+        return card;
+    }
+
+    private VerticalLayout createStatCard(String title, String value, String colorType) {
+        VerticalLayout card = new VerticalLayout();
+        card.addClassNames(LumoUtility.Background.BASE, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Padding.MEDIUM, LumoUtility.BoxShadow.XSMALL);
+        card.setSpacing(false);
+
+        Span t = new Span(title);
+        t.addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY, LumoUtility.TextTransform.UPPERCASE);
+
+        Span v = new Span(value);
+        v.addClassNames(LumoUtility.FontSize.XLARGE, LumoUtility.FontWeight.BOLD);
+
+        if (colorType.equals("error")) v.addClassName(LumoUtility.TextColor.ERROR);
+        if (colorType.equals("primary")) v.addClassName(LumoUtility.TextColor.PRIMARY);
+
+        card.add(t, v);
+        return card;
     }
 
     private void loadUserAccounts() {
         authContext.getAuthenticatedUser(UserDetails.class).ifPresent(user -> {
-            try {
-                UUID userId = UUID.fromString(user.getUsername());
-                List<Account> accounts = accountService.listMine(userId);
-
-                accountSelector.setItems(accounts);
-                if (!accounts.isEmpty()) {
-                    accountSelector.setValue(accounts.get(0));
-                } else {
-                    showNoAccountsMessage();
-                }
-            } catch (Exception e) {
-                add(new Span("Error loading accounts: " + e.getMessage()));
-            }
-        });
-    }
-
-    private void refreshData() {
-        Account selectedAccount = accountSelector.getValue();
-        if (selectedAccount == null) {
-            summaryLayout.removeAll();
-            return;
-        }
-        
-        LocalDate from = LocalDate.now().withDayOfMonth(1);
-        LocalDate to = LocalDate.now();
-        
-        List<Transaction> txs = transactions.findByAccount_IdAndTxDateBetween(
-            selectedAccount.getId(), from, to);
-            
-        displaySummary(txs);
-    }
-    
-    private void displaySummary(List<Transaction> txs) {
-        summaryLayout.removeAll();
-        
-        BigDecimal income = txs.stream()
-                .filter(t -> "INCOME".equalsIgnoreCase(t.getType()))
-                .map(Transaction::getAmountNet)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-                
-        BigDecimal expense = txs.stream()
-                .filter(t -> "EXPENSE".equalsIgnoreCase(t.getType()))
-                .map(Transaction::getAmountNet)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-                
-        BigDecimal profit = income.subtract(expense);
-        
-        // Summary cards
-        H3 summaryTitle = new H3("This Month Summary");
-        HorizontalLayout summaryCards = new HorizontalLayout();
-        
-        summaryCards.add(createSummaryCard("Income", "€" + income, "success"));
-        summaryCards.add(createSummaryCard("Expenses", "€" + expense, "error"));
-        summaryCards.add(createSummaryCard("Profit", "€" + profit, profit.compareTo(BigDecimal.ZERO) >= 0 ? "success" : "error"));
-        
-        summaryLayout.add(summaryTitle, summaryCards);
-    }
-
-    private VerticalLayout createSummaryCard(String title, String value, String theme) {
-        VerticalLayout card = new VerticalLayout();
-        card.getStyle()
-                .set("border", "1px solid #e0e0e0")
-                .set("border-radius", "8px")
-                .set("padding", "16px")
-                .set("background", "white");
-
-        Span titleSpan = new Span(title);
-        titleSpan.getStyle().set("font-size", "14px").set("color", "#666");
-
-        Span valueSpan = new Span(value);
-        valueSpan.getStyle().set("font-size", "24px").set("font-weight", "bold");
-        if ("success".equals(theme)) {
-            valueSpan.getStyle().set("color", "#10b981");
-        } else if ("error".equals(theme)) {
-            valueSpan.getStyle().set("color", "#ef4444");
-        }
-
-        card.add(titleSpan, valueSpan);
-        card.setPadding(false);
-        card.setSpacing(false);
-
-        return card;
-    }
-
-    private void showNoAccountsMessage() {
-        summaryLayout.removeAll();
-        Span message = new Span("No accounts found. Create an account to get started.");
-        Button createBtn = new Button("Create First Account", e -> createAccount());
-        summaryLayout.add(message, createBtn);
-    }
-
-    private void createAccount() {
-        authContext.getAuthenticatedUser(UserDetails.class).ifPresent(user -> {
-            try {
-                UUID userId = UUID.fromString(user.getUsername());
-                Account account = accountService.create(userId, "My Business");
-                loadUserAccounts();
-                accountSelector.setValue(account);
-            } catch (Exception e) {
-                add(new Span("Error creating account: " + e.getMessage()));
-            }
+            List<Account> accounts = accountService.listMine(UUID.fromString(user.getUsername()));
+            accountSelector.setItems(accounts);
+            if (!accounts.isEmpty()) accountSelector.setValue(accounts.get(0));
         });
     }
 }

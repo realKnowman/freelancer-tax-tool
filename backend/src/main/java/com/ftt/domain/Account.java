@@ -1,30 +1,20 @@
 package com.ftt.domain;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-
+import lombok.Data;
 import java.util.UUID;
 
 @Entity
-@Table(name = "account")
-@Getter
-@Setter
-@NoArgsConstructor
+@Data // This provides getYTunnus() automatically
 public class Account {
-
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.AUTO)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    @JsonIgnore
-    private User user;
-
     private String businessName;
-    private String country = "FI";
+    private String yTunnus; // The Finnish Business ID
     private String currency = "EUR";
+
+    @ManyToOne
+    private User user;
 }

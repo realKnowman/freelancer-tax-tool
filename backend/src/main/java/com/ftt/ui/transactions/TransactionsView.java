@@ -3,240 +3,174 @@ package com.ftt.ui.transactions;
 import com.ftt.domain.Account;
 import com.ftt.domain.Category;
 import com.ftt.domain.Transaction;
+import com.ftt.repo.CategoryRepository;
 import com.ftt.service.AccountService;
 import com.ftt.service.TransactionService;
-import com.ftt.repo.CategoryRepository;
 import com.ftt.ui.MainLayout;
-import com.vaadin.flow.component.button.Button;
-import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.datepicker.DatePicker;
 import com.vaadin.flow.component.dialog.Dialog;
-import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.textfield.NumberField;
-import com.vaadin.flow.component.textfield.TextArea;
+import com.vaadin.flow.component.textfield.BigDecimalField;
+import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.spring.security.AuthenticationContext;
-import jakarta.annotation.PostConstruct;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 import jakarta.annotation.security.PermitAll;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
 
-@PageTitle("Transactions")
+import com.vaadin.flow.component.button.Button;
+
+@PageTitle("Transactions | 2025 Tax Tool")
 @Route(value = "transactions", layout = MainLayout.class)
 @PermitAll
-@RequiredArgsConstructor
 public class TransactionsView extends VerticalLayout {
 
-    private final TransactionService txService;
+    private final TransactionService transactionService;
     private final AccountService accountService;
-    private final CategoryRepository categoryRepository;
+    private final CategoryRepository categoryRepo;
     private final AuthenticationContext authContext;
 
-    private final ComboBox<Account> accountSelector = new ComboBox<>("Account");
     private final Grid<Transaction> grid = new Grid<>(Transaction.class, false);
-    private final DatePicker fromDate = new DatePicker("From", LocalDate.now().withDayOfMonth(1));
-    private final DatePicker toDate = new DatePicker("To", LocalDate.now());
-    private final Button refreshButton = new Button("Refresh", e -> refreshTransactions());
-    private final Button addButton = new Button("+ Add Transaction", e -> openTransactionDialog(null));
+    private final ComboBox<Account> accountSelector = new ComboBox<>("Select Account");
 
-    private UUID currentUserId;
+    public TransactionsView(TransactionService transactionService, AccountService accountService,
+                            CategoryRepository categoryRepo, AuthenticationContext authContext) {
+        this.transactionService = transactionService;
+        this.accountService = accountService;
+        this.categoryRepo = categoryRepo;
+        this.authContext = authContext;
 
-    @PostConstruct
-    private void init() {
+        addClassNames(LumoUtility.Padding.LARGE);
         setSizeFull();
-        setPadding(true);
 
-        getCurrentUserId();
-        setupComponents();
+        setupHeader();
         setupGrid();
-        loadUserAccounts();
+
+        add(grid);
+        loadAccounts();
     }
 
-    private void getCurrentUserId() {
-        authContext.getAuthenticatedUser(UserDetails.class).ifPresent(user -> {
-            try {
-                currentUserId = UUID.fromString(user.getUsername());
-            } catch (Exception e) {
-                Notification.show("Authentication error: " + e.getMessage());
-            }
-        });
-    }
+    private void setupHeader() {
+        HorizontalLayout header = new HorizontalLayout();
+        header.setWidthFull();
+        header.setAlignItems(Alignment.BASELINE);
 
-    private void setupComponents() {
         H2 title = new H2("Transactions");
+        title.addClassNames(LumoUtility.Margin.Right.AUTO, LumoUtility.TextColor.PRIMARY);
 
-        accountSelector.setItemLabelGenerator(account ->
-                account.getBusinessName() != null
-                        ? account.getBusinessName()
-                        : "Account " + account.getId().toString().substring(0, 8));
-        accountSelector.addValueChangeListener(e -> refreshTransactions());
-        accountSelector.setWidthFull();
+        accountSelector.setItemLabelGenerator(Account::getBusinessName);
+        accountSelector.addValueChangeListener(e -> refreshGrid());
 
-        addButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        Button addBtn = new Button("Add Transaction", VaadinIcon.PLUS.create());
+        addBtn.addThemeName("primary");
+        addBtn.addClickListener(e -> openTransactionDialog());
 
-        HorizontalLayout toolbar = new HorizontalLayout();
-        toolbar.add(accountSelector, fromDate, toDate, refreshButton, addButton);
-        toolbar.setWidthFull();
-        toolbar.expand(accountSelector);
-        toolbar.setAlignItems(Alignment.END);
-
-        add(title, toolbar);
+        header.add(title, accountSelector, addBtn);
+        add(header);
     }
 
     private void setupGrid() {
-        grid.addColumn(Transaction::getType).setHeader("Type").setAutoWidth(true);
+        grid.addThemeVariants(GridVariant.LUMO_NO_BORDER, GridVariant.LUMO_ROW_STRIPES);
+
         grid.addColumn(Transaction::getTxDate).setHeader("Date").setAutoWidth(true);
-        grid.addColumn(t -> "€" + t.getAmountGross().toPlainString()).setHeader("Gross").setAutoWidth(true);
-        grid.addColumn(t -> "€" + t.getAmountVat().toPlainString()).setHeader("VAT").setAutoWidth(true);
-        grid.addColumn(t -> "€" + t.getAmountNet().toPlainString()).setHeader("Net").setAutoWidth(true);
-        grid.addColumn(Transaction::getNote).setHeader("Note").setFlexGrow(1);
 
-        grid.addComponentColumn(transaction -> {
-            Button editBtn = new Button("Edit", e -> openTransactionDialog(transaction));
-            editBtn.addThemeVariants(ButtonVariant.LUMO_SMALL);
-            return editBtn;
-        }).setHeader("Actions").setAutoWidth(true);
-
-        grid.setWidthFull();
-        add(grid);
-    }
-
-    private void loadUserAccounts() {
-        if (currentUserId == null) return;
-
-        try {
-            List<Account> accounts = accountService.listMine(currentUserId);
-            accountSelector.setItems(accounts);
-
-            if (!accounts.isEmpty()) {
-                accountSelector.setValue(accounts.get(0));
+        grid.addColumn(new ComponentRenderer<>(tx -> {
+            Span type = new Span(tx.getType());
+            if ("INCOME".equals(tx.getType())) {
+                type.getElement().getThemeList().add("badge success");
+            } else {
+                type.getElement().getThemeList().add("badge error");
             }
-        } catch (Exception e) {
-            Notification.show("Error loading accounts: " + e.getMessage());
-        }
+            return type;
+        })).setHeader("Type").setAutoWidth(true);
+
+        grid.addColumn(tx -> tx.getCategory() != null ? tx.getCategory().getName() : "-").setHeader("Category");
+        grid.addColumn(tx -> "€" + tx.getAmountGross()).setHeader("Gross").setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        grid.addColumn(tx -> "€" + tx.getAmountVat()).setHeader("VAT (25.5%)").setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        grid.addColumn(tx -> "€" + tx.getAmountNet()).setHeader("Net").setTextAlign(com.vaadin.flow.component.grid.ColumnTextAlign.END);
+        grid.addColumn(Transaction::getNote).setHeader("Note");
     }
 
-    private void refreshTransactions() {
-        Account selectedAccount = accountSelector.getValue();
-        if (selectedAccount == null) {
-            grid.setItems();
-            return;
-        }
-
-        try {
-            List<Transaction> transactions = txService.list(
-                    selectedAccount.getId(),
-                    fromDate.getValue(),
-                    toDate.getValue()
-            );
-            grid.setItems(transactions);
-        } catch (Exception e) {
-            Notification.show("Error loading transactions: " + e.getMessage());
-            grid.setItems();
-        }
-    }
-
-    private void openTransactionDialog(Transaction transaction) {
-        Account selectedAccount = accountSelector.getValue();
-        if (selectedAccount == null) {
+    private void openTransactionDialog() {
+        if (accountSelector.getValue() == null) {
             Notification.show("Please select an account first");
             return;
         }
 
         Dialog dialog = new Dialog();
-        dialog.setHeaderTitle(transaction == null ? "Add Transaction" : "Edit Transaction");
-        dialog.setModal(true);
-        dialog.setResizable(true);
-        dialog.setWidth("500px");
+        dialog.setHeaderTitle("New Transaction (2025 Rules)");
 
-        FormLayout formLayout = createTransactionForm(transaction, selectedAccount, dialog);
-        dialog.add(formLayout);
+        VerticalLayout form = new VerticalLayout();
+
+        ComboBox<String> type = new ComboBox<>("Type", "INCOME", "EXPENSE");
+        type.setValue("INCOME");
+
+        DatePicker date = new DatePicker("Date", LocalDate.now());
+
+        BigDecimalField gross = new BigDecimalField("Gross Amount (€)");
+
+        // Defaulting to the new 2025 Finnish rate
+        BigDecimalField vatRate = new BigDecimalField("VAT Rate (%)");
+        vatRate.setValue(new BigDecimal("25.5"));
+
+        ComboBox<Category> catCombo = new ComboBox<>("Category");
+        catCombo.setItems(categoryRepo.findByAccountId(accountSelector.getValue().getId()));
+        catCombo.setItemLabelGenerator(Category::getName);
+
+        TextField note = new TextField("Note/Reference");
+
+        form.add(type, date, gross, vatRate, catCombo, note);
+        dialog.add(form);
+
+        Button save = new Button("Save", e -> {
+            authContext.getAuthenticatedUser(UserDetails.class).ifPresent(user -> {
+                transactionService.create(
+                        UUID.fromString(user.getUsername()),
+                        accountSelector.getValue().getId(),
+                        type.getValue(),
+                        date.getValue(),
+                        gross.getValue(),
+                        vatRate.getValue(),
+                        catCombo.getValue() != null ? catCombo.getValue().getId() : null,
+                        note.getValue()
+                );
+                refreshGrid();
+                dialog.close();
+                Notification.show("Transaction Saved");
+            });
+        });
+        save.addThemeName("primary");
+
+        dialog.getFooter().add(new Button("Cancel", e -> dialog.close()), save);
         dialog.open();
     }
 
-    private FormLayout createTransactionForm(Transaction transaction, Account account, Dialog dialog) {
-        FormLayout form = new FormLayout();
-
-        ComboBox<String> typeField = new ComboBox<>("Type");
-        typeField.setItems("INCOME", "EXPENSE");
-        typeField.setValue(transaction != null ? transaction.getType() : "INCOME");
-        typeField.setRequiredIndicatorVisible(true);
-
-        DatePicker dateField = new DatePicker("Date");
-        dateField.setValue(transaction != null ? transaction.getTxDate() : LocalDate.now());
-        dateField.setRequiredIndicatorVisible(true);
-
-        NumberField grossAmountField = new NumberField("Gross Amount (€)");
-        grossAmountField.setValue(transaction != null ? transaction.getAmountGross().doubleValue() : 0.0);
-        grossAmountField.setRequiredIndicatorVisible(true);
-        grossAmountField.setMin(0);
-
-        NumberField vatRateField = new NumberField("VAT Rate (%)");
-        vatRateField.setValue(transaction != null ? transaction.getVatRate().doubleValue() : 24.0);
-        vatRateField.setRequiredIndicatorVisible(true);
-        vatRateField.setMin(0);
-        vatRateField.setMax(100);
-
-        ComboBox<Category> categoryField = new ComboBox<>("Category");
-        List<Category> categories = categoryRepository.findByAccount_IdAndType(account.getId(),
-                typeField.getValue());
-        categoryField.setItems(categories);
-        categoryField.setItemLabelGenerator(Category::getName);
-        if (transaction != null) {
-            categoryField.setValue(transaction.getCategory());
+    private void refreshGrid() {
+        if (accountSelector.getValue() != null) {
+            grid.setItems(transactionService.list(accountSelector.getValue().getId(),
+                    LocalDate.now().minusYears(1), LocalDate.now().plusDays(1)));
         }
+    }
 
-        typeField.addValueChangeListener(e -> {
-            List<Category> newCategories = categoryRepository.findByAccount_IdAndType(
-                    account.getId(), e.getValue());
-            categoryField.setItems(newCategories);
-            categoryField.setValue(null);
+    private void loadAccounts() {
+        authContext.getAuthenticatedUser(UserDetails.class).ifPresent(user -> {
+            var accounts = accountService.listMine(UUID.fromString(user.getUsername()));
+            accountSelector.setItems(accounts);
+            if (!accounts.isEmpty()) accountSelector.setValue(accounts.get(0));
         });
-
-        TextArea noteField = new TextArea("Note");
-        noteField.setValue(transaction != null
-                ? (transaction.getNote() != null ? transaction.getNote() : "")
-                : "");
-
-        Button saveButton = new Button("Save", e -> {
-            try {
-                txService.create(
-                        currentUserId,
-                        account.getId(),
-                        typeField.getValue(),
-                        dateField.getValue(),
-                        BigDecimal.valueOf(grossAmountField.getValue()),
-                        BigDecimal.valueOf(vatRateField.getValue()),
-                        categoryField.getValue() != null ? categoryField.getValue().getId() : null,
-                        noteField.getValue()
-                );
-
-                Notification.show("Transaction saved successfully!");
-                dialog.close();
-                refreshTransactions();
-            } catch (Exception ex) {
-                Notification.show("Error saving transaction: " + ex.getMessage());
-            }
-        });
-        saveButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-
-        Button cancelButton = new Button("Cancel", e -> dialog.close());
-
-        form.add(typeField, dateField, grossAmountField, vatRateField,
-                categoryField, noteField, new HorizontalLayout(saveButton, cancelButton));
-
-        return form;
     }
 }

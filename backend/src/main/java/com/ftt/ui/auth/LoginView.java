@@ -1,14 +1,21 @@
 package com.ftt.ui.auth;
 
-import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.H1;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.login.LoginForm;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.router.*;
+import com.vaadin.flow.router.BeforeEnterEvent;
+import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.router.PageTitle;
+import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
-@Route(value = "login") // or autoLayout = false
-@PageTitle("Login")
+@PageTitle("Login | FTT 2025")
+@Route(value = "login")
 @AnonymousAllowed
 public class LoginView extends VerticalLayout implements BeforeEnterObserver {
 
@@ -18,14 +25,25 @@ public class LoginView extends VerticalLayout implements BeforeEnterObserver {
         setSizeFull();
         setAlignItems(Alignment.CENTER);
         setJustifyContentMode(JustifyContentMode.CENTER);
+        addClassNames(LumoUtility.Background.CONTRAST_5);
 
-        H1 title = new H1("Freelancer Tax Tool — Login");
         login.setAction("login");
-        
-        RouterLink signupLink = new RouterLink("Don't have an account? Sign up", SignupView.class);
-        signupLink.getStyle().set("margin-top", "1rem");
-        
-        add(title, login, signupLink);
+
+        // Footer for new users
+        HorizontalLayout signupFooter = new HorizontalLayout();
+        signupFooter.setAlignItems(Alignment.CENTER);
+
+        Span text = new Span("Don't have an account?");
+        Button signupBtn = new Button("Sign Up", e -> getUI().ifPresent(ui -> ui.navigate("signup")));
+        signupBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+
+        signupFooter.add(text, signupBtn);
+
+        add(
+                new H1("FTT 2025"),
+                login,
+                signupFooter
+        );
     }
 
     @Override

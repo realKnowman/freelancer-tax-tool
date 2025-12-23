@@ -7,21 +7,25 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
+@EnableWebSecurity
 @RequiredArgsConstructor
 public class SecurityConfig extends VaadinWebSecurity {
 
     private final UserRepository users;
+    private final JwtAuthFilter jwtAuthFilter; // Add this to secure API endpoints
 
     @Bean
     public UserDetailsService userDetailsService() {
         return username -> users.findByEmail(username.trim().toLowerCase())
                 .map(u -> org.springframework.security.core.userdetails.User
-                        .withUsername(u.getId().toString()) // Use UUID string as principal name
+                        .withUsername(u.getId().toString())
                         .password(u.getPasswordHash())
                         .roles(u.getRole() == null ? "USER" : u.getRole())
                         .build())
@@ -35,7 +39,7 @@ public class SecurityConfig extends VaadinWebSecurity {
 
     @Override
     protected void configure(HttpSecurity http) throws Exception {
-        // --- Enhanced CSP for Reports and PDF Previews ---
+        // --- 1. Content Security Policy (For PDF Reports) ---
         http.headers(headers -> headers
                 .contentSecurityPolicy(csp -> csp.policyDirectives(
                         "default-src 'self'; " +
@@ -44,22 +48,24 @@ public class SecurityConfig extends VaadinWebSecurity {
                                 "img-src 'self' data:; " +
                                 "font-src 'self' data:; " +
                                 "connect-src 'self'; " +
-                                "frame-ancestors 'self'; " +
-                                "object-src 'self'; " + // Allow PDF objects
-                                "base-uri 'self';"))
-                .frameOptions(frame -> frame.sameOrigin())
+                                "object-src 'self'; " + // Required to display PDF previews
+                                "frame-ancestors 'self';"))
         );
 
-        // --- Endpoint Whitelisting ---
+        // --- 2. Public and Secured Routes ---
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                         "/VAADIN/**", "/frontend/**", "/webjars/**",
                         "/signup", "/auth/**", "/error", "/favicon.ico"
                 ).permitAll()
-                .requestMatchers("/tax/**").authenticated() // Secure 2025 tax logic
-                .requestMatchers("/reports/**").authenticated() // Secure report generation
+                .requestMatchers("/tax/**", "/reports/**").authenticated()
         );
 
+        // --- 3. JWT Filter Integration ---
+        // Ensures your external API calls work with the Bearer token
+        http.addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+
+        // --- 4. Vaadin Login Config ---
         setLoginView(http, LoginView.class);
         super.configure(http);
     }
